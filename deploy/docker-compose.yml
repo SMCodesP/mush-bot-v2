@@ -1,0 +1,104 @@
+# Stack mush-bot — imagem única, papéis por MODE.
+#
+#   cp .env.example .env            # na raiz do repo (segredos ficam aqui)
+#   docker compose -f deploy/docker-compose.yml up -d --build
+#   docker compose -f deploy/docker-compose.yml --profile redis up -d
+#
+# Segredos NUNCA neste arquivo: vêm de ../.env via env_file.
+name: mush-bot
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-service: &service
+  image: mush-bot:${IMAGE_TAG:-local}
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  restart: always
+  # tini já é o ENTRYPOINT da imagem (não usar init: true para não duplicar).
+  env_file:
+    - path: ../.env
+      required: false
+  security_opt:
+    - no-new-privileges:true
+  logging: *logging
+  stop_grace_period: 30s
+  volumes:
+    - logs:/app/logs
+
+services:
+  # Control plane separado (sem bots). Hoje o default é o worker/farm abaixo
+  # hospedar o Hive; use `--profile split` quando houver workers distribuídos.
+  hive:
+    <<: *service
+    profiles: ["split"]
+    environment:
+      MODE: hive
+      # fixado no stack para casar com o mapeamento de porta abaixo
+      CONTROL_HOST: 0.0.0.0
+      CONTROL_PORT: "8787"
+    ports:
+      - "${CONTROL_BIND:-127.0.0.1}:8787:8787"
+    healthcheck:
+      test: ["CMD", "/app/deploy/entrypoint.sh", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    # Redis é opcional: `--profile redis` + REDIS_URL=redis://redis:6379 no .env.
+    # Sem depends_on, para o stack subir em single-host sem Redis (DEC-08).
+
+  # Supervisor da frota (default): index.ts divide as contas em processos de
+  # BOTS_PER_WORKER bots e hospeda o control plane HTTP/WS.
+  # WORKERS, BOTS_PER_WORKER, BOT_LIMIT, WARMUP_MS e MONGO_URI vêm de ../.env
+  # via env_file — não fixar aqui (evita divergência).
+  worker:
+    <<: *service
+    environment:
+      MODE: farm
+      CONTROL_HOST: 0.0.0.0
+      CONTROL_PORT: "8787"
+    # Não publica 8787 aqui para evitar conflito com `hive` no perfil `split`;
+    # apenas `hive` expõe a porta 8787 para o host.
+    # proxies são segredo: ficam fora da imagem, montados read-only do host.
+    volumes:
+      - logs:/app/logs
+      - type: bind
+        source: ../proxies.txt
+        target: /app/proxies.txt
+        read_only: true
+        bind:
+          # falha explicitamente se ../proxies.txt não existir (nada de diretório vazio)
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "/app/deploy/entrypoint.sh", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    # Bots falam com o Mush via SOCKS5 de saída; a porta publicada é só o
+    # control plane (dashboard/API). Escala horizontal exige o Hive dividindo
+    # nicks entre workers; hoje mantenha 1 container worker/farm.
+
+  # Opcional (profile "redis"): pub/sub de ordens e alvo por squad em multi-host.
+  redis:
+    image: redis:7-alpine
+    profiles: ["redis"]
+    restart: always
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    volumes:
+      - redis-data:/data
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  logs:
+  redis-data:

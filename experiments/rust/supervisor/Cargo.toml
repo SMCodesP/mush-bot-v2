@@ -1,0 +1,25 @@
+[package]
+name = "mush-supervisor"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Prototype HTTP supervisor for mush-bot workers (does not run Minecraft bots)"
+license = "MIT"
+
+[features]
+default = []
+# Optional Docker backend: start/stop/restart worker containers by name.
+docker = ["dep:bollard"]
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "signal", "sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Workers are reached over plain HTTP on the private network; TLS is intentionally
+# out of scope for this prototype, hence no default features.
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+bollard = { version = "0.22", optional = true }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

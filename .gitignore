@@ -1,0 +1,10 @@
+node_modules/
+.env
+logs/
+*.log
+proxies.txt
+*.tfstate
+*.tfstate.*
+.terraform/
+terraform.tfvars
+terraform.tfvars.json

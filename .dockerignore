@@ -1,0 +1,34 @@
+# Build context = raiz do repo. Nunca envie segredos nem lixo local para a imagem.
+
+# dependências e VCS
+node_modules
+**/node_modules
+.git
+.gitignore
+.dockerignore
+bun.lockb
+
+# segredos / ambiente local (o .env é injetado em runtime pelo compose)
+.env
+**/.env
+proxies.txt
+**/proxies.txt
+*.pem
+*.key
+
+# artefatos locais
+logs
+**/logs
+coverage
+*.log
+npm-debug.log*
+yarn-error.log*
+.DS_Store
+.vscode
+.idea
+
+# não usados em runtime (imagem menor)
+experiments
+reviews
+deploy/terraform
+test

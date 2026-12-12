@@ -1,0 +1,28 @@
+name: mush-bot-e2e-local
+
+services:
+  mc:
+    image: docker.io/itzg/minecraft-server:java8
+    container_name: mush-bot-e2e-mc
+    ports:
+      - "127.0.0.1:25565:25565"
+    environment:
+      EULA: "TRUE"
+      TYPE: "PAPER"
+      # PaperMC 1.8.8 usa protocolo 47 (compatível com clientes/bots 1.8.9)
+      VERSION: "1.8.8"
+      ONLINE_MODE: "FALSE"
+      MEMORY: "2G"
+      MAX_PLAYERS: "100"
+      SPAWN_PROTECTION: "0"
+      VIEW_DISTANCE: "6"
+      ENABLE_RCON: "TRUE"
+      RCON_PASSWORD: "e2e-local-rcon"
+      ANNOUNCE_PLAYER_ACHIEVEMENTS: "FALSE"
+    healthcheck:
+      test: ["CMD", "mc-health"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
+    restart: "no"

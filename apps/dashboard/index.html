@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Mush · Painel da Frota</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">◈</span>
+        <h1>Mush <span>Fleet</span></h1>
+      </div>
+
+      <button type="button" id="conn" class="conn" data-state="offline"
+        title="Clique para reconectar agora">
+        <span class="conn-dot" aria-hidden="true"></span>
+        <span id="conn-text" role="status" aria-live="polite">Desconectado</span>
+      </button>
+
+      <div id="counts" class="counts" aria-label="Total de bots por estado"></div>
+
+      <div class="controls">
+        <label class="sr-only" for="target">Alvo ou líder</label>
+        <input id="target" class="input" type="text" name="target" placeholder="Alvo / líder (nick)"
+          maxlength="16" spellcheck="false" autocomplete="off" autocapitalize="off" />
+        <label class="sr-only" for="filter">Filtrar bots</label>
+        <input id="filter" class="input input-filter" type="search" placeholder="Filtrar bots…"
+          spellcheck="false" autocomplete="off" />
+      </div>
+    </header>
+
+    <section class="opsbar" aria-label="Resumo e operações da frota">
+      <div class="summary" aria-label="Resumo da frota">
+        <span class="sum" data-kind="online"><i class="sum-dot" aria-hidden="true"></i><b id="sum-online">0</b> online</span>
+        <span class="sum" data-kind="offline"><i class="sum-dot" aria-hidden="true"></i><b id="sum-offline">0</b> offline</span>
+        <span class="sum" data-kind="error"><i class="sum-dot" aria-hidden="true"></i><b id="sum-errors">0</b> erros</span>
+      </div>
+
+      <div class="ops-actions" role="group" aria-label="Operações da frota">
+        <label class="sr-only" for="ramp-count">Bots para a rampa</label>
+        <input id="ramp-count" class="input input-count" type="number" min="1" max="100" step="1"
+          value="5" title="Quantos bots subir na rampa" />
+        <button type="button" id="ops-ramp" class="btn ops-btn" data-label="Ramp"
+          title="Subir bots em rampa (OpsRamp)">Ramp</button>
+        <button type="button" id="ops-canary" class="btn ops-btn" data-label="Canary"
+          title="Rodar canário antes da rampa (OpsRamp)">Canary</button>
+        <button type="button" id="ops-stop-all" class="btn btn-danger ops-btn" data-label="Stop all"
+          title="Parar toda a frota (pede confirmação)">Stop all</button>
+      </div>
+
+      <output id="ops-status" class="ops-status" data-kind="idle" role="status" aria-live="polite">
+        <i class="ops-dot" aria-hidden="true"></i>
+        <span id="ops-text">pronto</span>
+      </output>
+    </section>
+
+    <main>
+      <div id="empty" class="empty" hidden>
+        <p id="empty-title" class="empty-title">Nenhum bot na frota</p>
+        <p id="empty-help" class="empty-help">
+          Aguardando telemetria do Hive em <code>/ws</code>. Verifique se o control plane está no ar.
+        </p>
+      </div>
+      <section id="grid" class="grid" aria-label="Bots da frota"></section>
+    </main>
+
+    <footer class="foot">
+      <span>Controles: <b>Follow</b> e <b>Attack</b> usam o campo “Alvo / líder”.</span>
+      <span id="last-msg" class="foot-dim">sem telemetria</span>
+    </footer>
+
+    <template id="card-tpl">
+      <article class="card" data-state="unknown">
+        <header class="card-head">
+          <span class="state-dot" data-ref="dot" aria-hidden="true"></span>
+          <h2 class="name" data-ref="name">—</h2>
+          <span class="tag" data-ref="party" hidden></span>
+          <span class="chip" data-ref="state">—</span>
+        </header>
+
+        <div class="health">
+          <div class="bar" data-ref="bar" role="progressbar" aria-label="Saúde" aria-valuemin="0"
+            aria-valuemax="20" aria-valuenow="0">
+            <span class="bar-fill" data-ref="fill"></span>
+          </div>
+          <span class="health-val mono" data-ref="health">—</span>
+        </div>
+
+        <dl class="meta">
+          <div class="meta-item">
+            <dt>Alvo</dt>
+            <dd class="mono" data-ref="target">—</dd>
+          </div>
+          <div class="meta-item">
+            <dt>Proxy</dt>
+            <dd class="mono" data-ref="proxy">—</dd>
+          </div>
+          <div class="meta-item">
+            <dt>Latência</dt>
+            <dd class="mono" data-ref="latency">—</dd>
+          </div>
+          <div class="meta-item">
+            <dt>Atualizado</dt>
+            <dd class="mono" data-ref="seen">—</dd>
+          </div>
+        </dl>
+
+        <div class="ack" data-ref="ack" data-status="pending" hidden>
+          <span class="ack-icon" data-ref="ackIcon" aria-hidden="true">…</span>
+          <span class="ack-text mono" data-ref="ackText">—</span>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="btn" data-action="follow" title="Seguir o alvo/líder">Follow</button>
+          <button type="button" class="btn" data-action="stop" title="Parar a ação atual">Stop</button>
+          <button type="button" class="btn" data-action="regroup" title="Agrupar no líder">Regroup</button>
+          <button type="button" class="btn btn-danger" data-action="attack" title="Atacar o alvo">Attack</button>
+        </div>
+      </article>
+    </template>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>

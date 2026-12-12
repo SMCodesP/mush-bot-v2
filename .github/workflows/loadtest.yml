@@ -1,0 +1,161 @@
+# Load test efêmero via GitHub Actions contra o SEU próprio servidor Minecraft.
+#
+# AVISO LEGAL / ToS E REDE:
+# - NUNCA aponte este workflow para o Mush ou qualquer servidor de terceiros.
+#   O uso de runners do GitHub Actions para tráfego não autorizado viola os
+#   Termos de Serviço (ToS) do GitHub (proibição de abuso/DoS) e pode suspender
+#   a conta/repositório.
+# - Os runners hospedados do GitHub rodam em IPs públicos da Microsoft Azure,
+#   que são bloqueados por padrão no Mush e em proteções anti-bot comerciais.
+# - Use exclusivamente contra um servidor sob seu controle (staging/lab próprio).
+
+name: Loadtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: "Host/IP do SEU servidor Minecraft de teste (nunca Mush)"
+        required: true
+        type: string
+      port:
+        description: "Porta do servidor"
+        required: false
+        default: "25565"
+        type: string
+      version:
+        description: "Versão do protocolo Minecraft"
+        required: false
+        default: "1.8.9"
+        type: string
+      bots_per_job:
+        description: "Quantidade de bots por job"
+        required: false
+        default: "10"
+        type: string
+      jobs:
+        description: "Quantidade de jobs paralelos (1 a 10)"
+        required: false
+        default: "5"
+        type: string
+      duration_seconds:
+        description: "Duração do teste em segundos"
+        required: false
+        default: "300"
+        type: string
+      prefix:
+        description: "Prefixo dos nicks gerados"
+        required: false
+        default: "lt"
+        type: string
+      mode:
+        description: "MC_MODE opcional (vazio por padrão)"
+        required: false
+        default: ""
+        type: string
+      allow_public_target:
+        description: "Confirmo que o host público é MEU (obrigatório para IP público)"
+        required: false
+        default: "false"
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: loadtest-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set image tag
+        id: meta
+        run: |
+          IMAGE_LOWER=$(echo "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:loadtest-${{ github.run_id }}" | tr '[:upper:]' '[:lower:]')
+          echo "image=${IMAGE_LOWER}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push loadtest image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.image }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  loadtest:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        job_index: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    if: ${{ matrix.job_index <= fromJSON(inputs.jobs) }}
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run ephemeral loadtest container
+        env:
+          MC_HOST: ${{ inputs.host }}
+          MC_PORT: ${{ inputs.port }}
+          MC_VERSION: ${{ inputs.version }}
+          MC_MODE: ${{ inputs.mode }}
+          MC_ACCOUNT_PASSWORD: ${{ secrets.MC_ACCOUNT_PASSWORD }}
+          ALLOW_PUBLIC_TARGET: ${{ inputs.allow_public_target }}
+          BOTS_PER_JOB: ${{ inputs.bots_per_job }}
+          DURATION_SECONDS: ${{ inputs.duration_seconds }}
+          LOADTEST_PREFIX: ${{ inputs.prefix }}
+          LOADTEST_RUN_ID: ${{ github.run_id }}
+          LOADTEST_JOB_INDEX: ${{ matrix.job_index }}
+          WARMUP_MS: "250"
+          MAX_RECONNECTS: "2"
+        run: |
+          docker run --rm --network host \
+            -e MC_HOST \
+            -e MC_PORT \
+            -e MC_VERSION \
+            -e MC_MODE \
+            -e MC_ACCOUNT_PASSWORD \
+            -e ALLOW_PUBLIC_TARGET \
+            -e BOTS_PER_JOB \
+            -e DURATION_SECONDS \
+            -e LOADTEST_PREFIX \
+            -e LOADTEST_RUN_ID \
+            -e LOADTEST_JOB_INDEX \
+            -e WARMUP_MS \
+            -e MAX_RECONNECTS \
+            "${{ needs.prepare.outputs.image }}" \
+            bun scripts/loadtest.ts
